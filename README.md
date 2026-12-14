@@ -16,6 +16,7 @@
 - `spring-boot-starter-validation-test` — тестовая поддержка валидации.
 
 ## Сборка, запуск и тесты
+
 ```bash
 # Сборка и запуск всех тестов (обязательная проверка по ТЗ)
 mvn verify
@@ -27,6 +28,11 @@ mvn spring-boot:run
 java -jar target/repair-desk-0.0.1-SNAPSHOT.jar
 ```
 
+> **Windows PowerShell:** если `mvn` берёт не ту Java, задайте JDK 25:
+> ```powershell
+> $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.4"
+> ```
+
 ## Демо-данные
 `DemoDataInitializer` при старте создаёт:
 - 2 мастеров (ID 1 — «Иван Иванов», ID 2 — «Петр Петров»);
@@ -34,46 +40,112 @@ java -jar target/repair-desk-0.0.1-SNAPSHOT.jar
 
 ## Цепочка HTTP-запросов (от приёма до выдачи)
 
-**1. Приём заявки**
+### 1. Приём заявки
+
+**Linux/macOS/WSL:**
+```bash
+curl -s -X POST http://localhost:8080/tickets \
+  -H "Content-Type: application/json" \
+  -d '{"deviceName":"iPhone","issueDescription":"Broken screen","priority":"URGENT"}'
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/tickets -ContentType "application/json" -Body '{"deviceName": "iPhone", "issueDescription": "Broken screen", "priority": "URGENT"}'
 ```
+
 Возвращает `201 Created`, DTO заявки и заголовок `Location`.
 
-**2. Назначение мастера**
+### 2. Назначение мастера
+
+**Linux/macOS/WSL:**
+```bash
+curl -s -X PATCH http://localhost:8080/tickets/4/status \
+  -H "Content-Type: application/json" \
+  -d '{"status":"IN_PROGRESS","technicianId":1}'
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Method Patch -Uri http://localhost:8080/tickets/4/status -ContentType "application/json" -Body '{"status": "IN_PROGRESS", "technicianId": 1}'
 ```
 
-**3. Завершение ремонта**
+### 3. Завершение ремонта
+
+**Linux/macOS/WSL:**
+```bash
+curl -s -X PATCH http://localhost:8080/tickets/4/status \
+  -H "Content-Type: application/json" \
+  -d '{"status":"READY","resolution":"Screen replaced"}'
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Method Patch -Uri http://localhost:8080/tickets/4/status -ContentType "application/json" -Body '{"status": "READY", "resolution": "Screen replaced"}'
 ```
 
-**4. Выдача устройства**
+### 4. Выдача устройства
+
+**Linux/macOS/WSL:**
+```bash
+curl -s -X PATCH http://localhost:8080/tickets/4/status \
+  -H "Content-Type: application/json" \
+  -d '{"status":"ISSUED"}'
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Method Patch -Uri http://localhost:8080/tickets/4/status -ContentType "application/json" -Body '{"status": "ISSUED"}'
 ```
 
-**5. Отчёт о загрузке**
+### 5. Отчёт о загрузке
+
+**Linux/macOS/WSL:**
+```bash
+curl -s http://localhost:8080/reports/workload
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Uri http://localhost:8080/reports/workload
 ```
+
 Возвращает JSON с `byStatus` (количество в каждом статусе, включая нули) и `overdueCount`.
 
-**6. Выгрузка CSV (выбранный модуль)**
+### 6. Выгрузка CSV (выбранный модуль)
+
+**Linux/macOS/WSL:**
+```bash
+curl -s http://localhost:8080/reports/workload/csv
+cat reports/workload.csv
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Uri http://localhost:8080/reports/workload/csv
+Get-Content .\reports\workload.csv
 ```
+
 Файл появится в `./reports/workload.csv`.
 
-> Примечание: в PowerShell русский текст в теле запроса может отображаться в консоли как `?????` — это особенность кодировки терминала, внутри приложения и в JSON всё корректно.
+> **Примечание:** в PowerShell русский текст в теле запроса может отображаться в консоли как `?????` — это особенность кодировки терминала, внутри приложения и в JSON всё корректно.
 
 ## Пример отказа
-Недопустимый переход (выдача без завершения ремонта):
+
+Недопустимый переход (выдача без завершения ремонта).
+
+**Linux/macOS/WSL:**
+```bash
+curl -i -s -X PATCH http://localhost:8080/tickets/1/status \
+  -H "Content-Type: application/json" \
+  -d '{"status":"ISSUED"}'
+```
+
+**Windows PowerShell:**
 ```powershell
 Invoke-RestMethod -Method Patch -Uri http://localhost:8080/tickets/1/status -ContentType "application/json" -Body '{"status": "ISSUED"}'
 ```
+
 Ответ: `409 Conflict`, формат Problem Details:
 ```json
 {
@@ -85,9 +157,11 @@ Invoke-RestMethod -Method Patch -Uri http://localhost:8080/tickets/1/status -Con
   "code": "INVALID_TRANSITION"
 }
 ```
+
 Другие коды ошибок: `400 INVALID_REQUEST` (некорректный JSON, пустое обязательное поле, неизвестный статус/приоритет), `404 TICKET_NOT_FOUND` (неизвестная заявка), `404 TECHNICIAN_NOT_FOUND` (неизвестный мастер), `409 INVALID_TRANSITION` (недопустимый переход, в том числе проигравшее параллельное назначение).
 
 ## Переопределение YAML
+
 По умолчанию в `application.yml`:
 ```yaml
 repair:
@@ -95,10 +169,19 @@ repair:
     normal: 48h
     urgent: 8h
 ```
+
 Запуск с переопределением срочного SLA на 4 часа без пересборки:
+
+**Linux/macOS/WSL:**
+```bash
+java -jar target/repair-desk-0.0.1-SNAPSHOT.jar --repair.sla.urgent=4h
+```
+
+**Windows PowerShell:**
 ```powershell
 & "C:\Program Files\Java\jdk-25.0.4\bin\java.exe" -jar target/repair-desk-0.0.1-SNAPSHOT.jar --repair.sla.urgent=4h
 ```
+
 Новая срочная заявка получит срок `receivedAt + 4h`, обычная — `receivedAt + 48h`. При недопустимой комбинации (например, `urgent=100h`) приложение останавливается с ошибкой:
 ```
 IllegalStateException: Urgent SLA must be less than Normal SLA
@@ -122,6 +205,7 @@ OVERDUE,<n>
 ```
 
 ## Архитектура
+
 Луковая архитектура, зависимости направлены внутрь:
 - `domain` — сущности, правила переходов, интерфейсы репозиториев, доменные исключения (чистая Java, без Spring);
 - `application` — прикладные сервисы (`TicketService`, `ReportExportService`), тестируются без Spring;
@@ -132,6 +216,7 @@ OVERDUE,<n>
 Правила переходов и расчёт срока реализованы в одном месте — в доменной сущности `Ticket` и в `TicketService` при создании. Атомарность назначения мастера обеспечивается в `InMemoryTicketRepository.assignTechnicianAtomically` через `ConcurrentHashMap.compute()`: ключ `ticketId` блокируется на время операции, поэтому при двух одновременных запросах ровно один успешно переводит заявку в `IN_PROGRESS`.
 
 ## Тесты
+
 Запускаются через `mvn verify` — 18 тестов:
 - **Unit** (`TicketServiceTest`, 7) — без Spring, фиксированный `Clock`: сроки, просрочка ровно в срок и после, полный цикл заявки, запрещённый переход, фильтры, отчёт с нулевыми значениями.
 - **Web** (`TicketControllerTest`, 5) — MockMvc: 201 + Location, успешная смена статуса, 400/404/409 с проверкой поля `code`.
